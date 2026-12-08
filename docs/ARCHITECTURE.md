@@ -9,6 +9,29 @@
 - **Frontends** are Next.js 15 (App Router) consuming the API via a generated TS client.
 - **Strict cross-context boundaries** enforced by `deptrac` in CI.
 
+## Repository layout
+
+```
+apps/
+  api/        Symfony 7.4, all bounded contexts under src/<Context>/
+  web/        Next.js 15 public app
+  admin/      Next.js 15 back-office
+packages/
+  shared-kernel-php/   Pure-PHP DDD primitives (AggregateRoot, Bus interfaces, ValueObjects)
+  ui-react/            Shared shadcn/ui components
+  api-client-ts/       Generated TS client + fetch wrapper (refresh-token aware)
+  auth-server-ts/      Session module for the Next.js apps (sign-in/out factories, middleware factory, token cookies)
+ops/
+  docker/     Per-service Dockerfiles + compose
+  k8s/        Helm chart skeleton
+  ci/         Shared CI scripts and the lint-rules gates
+  scripts/    Host-side helpers the Makefile calls
+tests/
+  ops/        Tests for the ops/ci gates themselves — shell, run as their own CI step
+.ai/          Specs, skills, qa, lessons, business rules, ds-rules — the AI harness
+docs/         Architecture, guides and one reference doc per surface; docs/task-router.md indexes them
+```
+
 ---
 
 ## High-Level Diagram

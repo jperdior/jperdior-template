@@ -69,6 +69,42 @@ jobs:
               - 'packages/ui-react/**'
               - 'packages/api-client-ts/**'
 
+  # Deliberately NOT gated on `needs.changes`. A merged migration is usually edited as a side effect of
+  # a rename outside apps/api, `.ai/**` is in no path filter at all, and an AGENTS.md or a test file can
+  # change anywhere — any single-area filter would wave those through. The whole job takes under a minute.
+  static-checks:
+    name: Static checks (migrations, rule index, AGENTS.md size, test budget, ShellCheck, gate scope)
+    runs-on: ubuntu-latest
+    steps:
+      # fetch-depth: 0 — the migrations check diffs against the MERGE BASE with the default branch, so
+      # it needs the history. With a shallow clone `origin/main` does not resolve and it fails closed.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Pinned to the DEFAULT branch, not `github.base_ref`: a migration is immutable once it is on
+      # `main`, because that is where deployed databases got it from.
+      - name: A migration that already exists on the default branch must not be modified
+        run: bash ops/ci/check-migrations-append-only.sh "origin/${{ github.event.repository.default_branch }}"
+      - name: Every rule id is declared once, filed with its context, and every citation resolves
+        run: bash ops/ci/check-business-rules-index.sh
+      - name: The rule-index gate reads two- and three-digit ids whole
+        run: bash tests/ops/business-rules-index.test.sh
+      - name: Every AGENTS.md a CLAUDE.md imports stays under its size cap
+        run: bash ops/ci/check-agents-size.sh
+      - name: Test-file counts match their pins
+        run: bash ops/ci/check-test-budget.sh
+      # `--format=gcc` never prints the offending source line, which is the only thing that can carry
+      # a non-ASCII character to stdout and abort the run. See the `shellcheck` target in the Makefile.
+      - name: ShellCheck every script in the tree
+        run: |
+          docker run --rm -e LC_ALL=C.UTF-8 -e LANG=C.UTF-8 -v "$PWD:/repo" -w /repo koalaman/shellcheck-alpine:stable \
+            sh -c 'shellcheck --format=gcc $(find ops scripts tests -name "*.sh" -type f | sort) \
+                              $(find tests -type f -perm -u+x ! -name "*.sh" -path "*/stubs/*" | sort)'
+      # ops/scripts/gate-scope.sh decides what `make lint` / `make test` prove locally. CI never calls it and
+      # runs every suite whole, so a selector that narrows too far is only ever caught here.
+      - name: The local gate scope selects what each kind of change reaches
+        run: bash tests/ops/gate-scope.test.sh
+
   php-lint:
     name: PHP lint (PHPStan + cs-fixer + deptrac)
     needs: changes

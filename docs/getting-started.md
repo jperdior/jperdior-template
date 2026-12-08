@@ -164,13 +164,20 @@ Run `make help` for the full list.
 
 ## AI skills (slash commands)
 
-After `make init`, the `.ai/skills/` directory is symlinked into `.claude/skills/`, registering each skill as a Claude Code slash command. Type `/` in Claude Code to see the full list. Common ones:
+After `make init`, the `.ai/skills/` directory is symlinked into `.claude/skills/`, registering each skill as a Claude Code slash command. Type `/` in Claude Code to see the full list.
+
+The process skills — `/ship`, `/new-feature`, `/spec-writing`, `/pre-implement-spec`, `/implement-spec`, `/code-review`, `/open-pr` and the rest of the delivery loop — are the [engineering-loop](https://github.com/jperdior/engineering-loop) Claude Code plugin, installed once per user:
+
+```
+/plugin marketplace add jperdior/engineering-loop
+/plugin install engineering-loop@engineering-loop
+```
+
+This repository's own, common ones:
 
 | Command | What it does |
 |---------|-------------|
-| `/customize-project` | Renames template placeholders and adds project context to AGENTS.md — run once after cloning |
-| `/spec-writing` | Designs a feature spec-first (recommended entry point for any non-trivial feature) |
-| `/new-feature` | Creates a worktree + branch for a new feature |
+| `/customize-project` | Renames template placeholders and names the project in AGENTS.md — run once after cloning |
 | `/scaffold-bounded-context` | Scaffolds the 4 DDD layers for a new context |
 | `/add-command` | Adds a CQRS command + handler |
 | `/add-query` | Adds a CQRS query + handler |

@@ -11,13 +11,16 @@ Survey open PRs and answer: **which are ready to merge right now, and which are 
 
 1. List open PRs:
    ```sh
-   gh pr list --state open --json number,title,labels,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,author,headRefName,isDraft
+   gh pr list --state open --json number,title,labels,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,author,headRefName,baseRefName,isDraft
    ```
 2. For each PR, classify:
    - **Ready to merge**: not draft, `merge-queue` label, `reviewDecision == APPROVED`, `mergeable == MERGEABLE`, all checks `SUCCESS`.
    - **Close**: missing one signal (e.g. approved + mergeable but checks still running, or in `qa` label awaiting QA).
    - **Blocked**: `changes-requested` / `blocked` / `do-not-merge` / `qa-failed` labels, or `reviewDecision == CHANGES_REQUESTED`, or `mergeable == CONFLICTING`.
-3. Output a single table.
+3. **A PR whose `baseRefName` is not `main` is Blocked**, however green it looks: every PR in this
+   repository targets `main`, and merging into anything else shows the PR merged with `main`
+   untouched. Report it as **Blocked — wrong base** and never merge it.
+4. Output a single table.
 
 ## Output Format
 

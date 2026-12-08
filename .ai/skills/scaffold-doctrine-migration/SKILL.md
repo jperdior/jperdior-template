@@ -14,6 +14,12 @@ Generate a migration matching the current `*Model` persistence class state, then
    ```sh
    make migrate-diff
    ```
+   **A CHECK-constraint-only migration is hand-written instead.** Doctrine's comparator does not manage
+   CHECK constraints (`.ai/lessons.md` L-024), so a change that adds, widens or replaces one produces an
+   empty diff — that is the tool working, not a failure. Write the file by hand with raw `addSql`, pick
+   the next `Version{timestamp}` yourself, and skip to step 4. `make migrate` is an ask-first command, so
+   such a migration is verified by the gates: `make test` runs `doctrine:migrations:migrate` in
+   `tests/bootstrap.php`, and a functional probe pins the constraint by name.
 3. **Open the generated file** under `apps/api/migrations/Version{timestamp}.php`.
 4. **Review every statement**:
    - Does each statement correspond to an intended change?

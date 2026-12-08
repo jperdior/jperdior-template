@@ -12,6 +12,23 @@
 - Ask before applying migrations or resetting a developer's local database.
 - Ask before adding tests that require live external services. Prefer stubs and metadata gates.
 
+## What earns a test
+
+- **API functional**: every happy path, every business-rule refusal, one tenant- or owner-isolation
+  test per resource, one role check per guarded action. Input validation gets **one** 400/422 test per
+  endpoint; a field rule earns its own test only when it is a business rule with its own code or BR.
+- **API unit**: domain services and classes with real branching or arithmetic. Not value objects that
+  only wrap a scalar, getters, DTOs or a length bound.
+- **Vitest**: a component is tested only when it decides something — state, branching, a call, a
+  navigation. Copy is never what a test asserts (finding a button by its name to click it is fine);
+  `message-parity.test.ts` already proves every key exists. Never read source code as text to look
+  for a string; that is a lint rule, not a test.
+- A test never waits out a production deadline or timeout; the deadline is a parameter the test
+  kernel shortens.
+- Each suite's test-file count is pinned in `ops/ci/test-budget.env`
+  (`ops/ci/check-test-budget.sh`, run by `make lint-rules` and CI). A PR that adds or removes a test
+  file moves the pin in the same diff, and review challenges every rise.
+
 ## Never
 
 - Never rely on seeded/demo data being present.
@@ -21,9 +38,10 @@
 ## Validation Commands
 
 ```bash
-make test-api        # PHPUnit unit + functional
-make test-web        # Vitest (apps/web + apps/admin)
-make test            # everything
+make test-api        # PHPUnit unit + functional of the bounded contexts the branch touches
+make test-web        # Vitest related to the files the branch touches (packages + web + admin)
+make test            # both, plus the shared kernel when it changed
+SCOPE=all make test  # every suite whole, as CI runs them
 ```
 
 Run a single PHP test:
@@ -46,7 +64,9 @@ docker compose -p jperdior -f ops/docker/docker-compose.base.yml -f ops/docker/d
 
 For API behaviour: `FunctionalTestCase` (extends `WebTestCase`) + transactional rollback per test.
 
-- Location: `apps/api/tests/Functional/<Context>/Presentation/Http/<UseCase>/It<Scenario>Test.php`.
+- Location: `apps/api/tests/Functional/<Context>/<Grouping>/It<Scenario>Test.php`. The context
+  directory is fixed — the local gate selects tests by it — and below it, group by the concern under
+  test (`Presentation/Http/<UseCase>`, `Persistence`, …) rather than mirroring the source tree.
 - Pattern: **one class per scenario**. Arrange-Act-Assert is enforced — `FunctionalTestCase`
   owns `final #[Test] testExecution()` → `arrange()/act()/assert()` (all abstract). You never
   write a test method. Shared setup + a default `arrange()` live in an abstract `Base<UseCase>Test`.
@@ -54,6 +74,10 @@ For API behaviour: `FunctionalTestCase` (extends `WebTestCase`) + transactional 
   `Base*Test` bases are not collected.
 - DB: real PostgreSQL (`test` env). Transactional rollback via `FunctionalTestCase` — no manual cleanup.
 - HTTP: go through a page object (`tests/Support/Pages/`); data via fixtures (`tests/Support/Fixtures/`).
+  Ports are replaced by doubles in `tests/Doubles/`.
+- **A page object for an anonymous route sends no `Authorization` and no tenant header, and that
+  absence is the assertion as much as the arrangement.** A page object that quietly carried a header
+  would let a route that started requiring one keep passing.
 - Auth: `loginAs(string $email, string $password): string` returns a JWT to pass as a Bearer token.
 
 ```php
@@ -105,8 +129,10 @@ Application-layer handler tests use the same AAA shape but dispatch through the 
 For component behaviour, presentational logic, hooks, and Server Action wrappers.
 
 - Location: `apps/web/src/**/__tests__/<Subject>.test.tsx` or `apps/admin/src/**/__tests__/<Subject>.test.tsx`
-- Pattern: one test file per non-trivial component, hook, or pure module.
-- Environment: jsdom. `next/link` and `next/navigation` are mocked in each app's `vitest.setup.ts`.
+- Pattern: one test file per component that decides something, hook, or pure module (see *What earns a test*).
+- Environment: jsdom for `.test.tsx`; in `apps/web` a `.test.ts` runs in node (`environmentMatchGlobs`
+  in `vitest.config.ts`) and opts into jsdom with a `// @vitest-environment jsdom` first line when it
+  needs the DOM. `next/link` and `next/navigation` are mocked in each app's `vitest.setup.ts`.
 
 ```tsx
 import { describe, it, expect } from 'vitest';
@@ -127,7 +153,8 @@ describe('PaginationControls', () => {
 
 1. Read the related spec from `.ai/specs/` (its **Integration Coverage** section lists what must exist).
 2. Use the `/integration-tests` skill to generate the test scaffold from the spec or feature description.
-3. Verify by running the test in isolation, then `make test`.
+3. Check each new file against *What earns a test*, and move its suite's pin in `ops/ci/test-budget.env`.
+4. Verify by running the test in isolation, then `make test`.
 
 ## Test Rules
 

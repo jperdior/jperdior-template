@@ -263,7 +263,9 @@ If your context stores a reference to an entity that lives in another context (e
 
 ```php
 // Order\Domain\ValueObject\OwnerId.php
-final readonly class OwnerId extends UuidValueObject {}
+use Jperdior\SharedKernel\Domain\ValueObject\Uuid;
+
+final readonly class OwnerId extends Uuid {}
 ```
 
 Do **not** import `User\Domain\ValueObject\UserId`. The two value objects hold the same UUID — they are different concepts in different languages. `OwnerId` belongs to Order; Order does not need to know about the User context to be valid.

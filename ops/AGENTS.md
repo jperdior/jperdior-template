@@ -37,9 +37,28 @@ ops/
 │   ├── Chart.yaml
 │   ├── values.yaml
 │   └── templates/   skeleton Helm chart (api pod, worker, web, admin, ingress)
+├── ci/
+│   ├── check-migrations-append-only.sh  refuses an edit to a migration that is already on main
+│   ├── check-business-rules-index.sh    asserts every rule and lesson id is declared once and filed
+│   ├── check-agents-size.sh             caps every AGENTS.md a CLAUDE.md imports at 25 600 bytes
+│   ├── check-test-budget.sh             asserts each suite's test-file count equals its pin
+│   ├── test-budget.env                  the pins
+│   └── scripts/                         sh fragments sourced inside containers by the JS gates
+└── scripts/
+    ├── gate-scope.sh                    what slice of each suite the branch diff reaches (the local gates)
+    └── wait-for-*.sh                    readiness gates for the dev, test and e2e stacks
 ```
 
-CI lives in `.github/workflows/ci.yml` and invokes the root Makefile targets directly — there are no separate CI scripts.
+CI lives in `.github/workflows/ci.yml`; its native jobs mirror the root Makefile targets
+command-for-command. The scripts under `ops/ci/*.sh` and `ops/scripts/gate-scope.sh` are the
+exception, and they run on the **host**, in plain bash, and must stay that way: the api container
+mounts no `.git`, no `.ai/` and no `ops/`. That also means they run on macOS as often as on the Linux
+runner, so they are POSIX text tooling only — `grep -E` and `awk`, never `grep -P`, `sed -i`,
+`mapfile` or a bash-4 substitution — and enumerate with `git ls-files`, never `find` or `grep -r`
+(`.claude/worktrees/` holds other worktrees' copies of the same files). `make shellcheck` checks every
+script the branch changes; each `ops/ci` check has a step in CI's `static-checks` job, which no path
+filter gates. A gate script with branching logic gets a committed test under `tests/ops/` that
+builds a throwaway repository and asserts the verdict.
 
 ## Compose Patterns
 

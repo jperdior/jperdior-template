@@ -9,16 +9,18 @@ Resume an `auto-create-pr` run that stopped before completion.
 
 ## Workflow
 
-1. **Look up the PR**: `gh pr view <number> --json title,headRefName,labels,body,assignees`.
+1. **Look up the PR**: `gh pr view <number> --json title,headRefName,baseRefName,labels,body,assignees`.
 2. **Verify it's resumable**: the PR must have `in-progress` label (or be from a prior `auto-create-pr` run with a `.ai/runs/{slug}/HANDOFF.md` referenced in the body).
 3. **Check claim discipline**: if another assignee holds the lock and was active in the last 30 minutes, abort with "PR is actively being worked on by {assignee}".
 4. **Claim it**: assign self, ensure `in-progress` is set, post a resume comment ("auto-continue-pr resumed at step N").
 5. **Check out the branch into a worktree**:
    ```sh
-   git fetch origin {headRefName}
+   git fetch origin {headRefName} {baseRefName}
    git worktree add .claude/worktrees/{slug} origin/{headRefName}
    cd .claude/worktrees/{slug}
    ```
+   Fetch both refs, and carry `{baseRefName}` into every later step that diffs — `/run-gates`,
+   `/code-review`, `/open-pr`.
 6. **Read** `.ai/runs/{date}-{slug}/PLAN.md` + `HANDOFF.md`. Find the first unchecked Progress item.
 7. **Continue from that step**. Apply the same verification gate after every step.
 8. **Push** new commits.

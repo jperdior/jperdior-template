@@ -14,10 +14,10 @@ Invoke before starting this workflow:
 
 ## Workflow
 
-> **In an `/implement-spec` flow?** If the last phase's `/run-gates` just passed, skip steps 2–4 (gate run) and go straight to step 5 (compose the commit). Gates are already green.
+> **In an `/implement-spec` flow?** If the full gate run after the code review's fix wave just passed over the current tree, skip steps 2–4 (gate run) and go straight to step 5 (compose the commit). Gates are already green.
 
 1. **Confirm scope**. Run `git status`, `git diff --stat`. If unrelated files are staged or there are surprises, ask the user.
-2. **Run the verification gate** — invoke `/run-gates`. It scopes the gates to the diff and dispatches each as a parallel subagent (all lint/build gates standalone, only the PHP test gate `test-api` on the shared stack). Let `/run-gates` decide the scope.
+2. **Run the verification gate** — invoke `/run-gates <base>` — the branch this work is built on, `main` unless a ledger says otherwise. It dispatches each declared gate as a parallel subagent. The gates scope themselves: `make lint` and `make test` prove only what the branch changed against `origin/main` (pass `BASE=origin/<branch>` for a stacked branch), uncommitted files included, and CI runs every suite whole on the PR.
 3. **Collect the gate results.** Every in-scope gate MUST report PASS. Treat any FAIL as blocking — do not proceed to commit.
 4. **Fix obvious problems**:
    - Code-style issues → `make lint-fix`

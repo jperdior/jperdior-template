@@ -63,13 +63,14 @@ Execute a user-described task autonomously and open a GitHub PR. Resumable via `
    - `HANDOFF.md` — current step + open todos (resumable)
 3. **Ensure we're on a feature branch** — check if already inside a `feat-<slug>` worktree (from `/new-feature`):
    ```sh
+   BASE="${BASE:-origin/main}"
    BRANCH=$(git branch --show-current)
    GIT_DIR=$(cd "$(git rev-parse --git-dir)" && pwd -P)
    GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" && pwd -P)
    if [[ "$BRANCH" == feat-* && "$GIT_DIR" != "$GIT_COMMON" ]]; then
      echo "Already in feat-<slug> worktree — reusing."
    else
-     git worktree add .claude/worktrees/{slug} -b feat-{slug}
+     git worktree add .claude/worktrees/{slug} -b feat-{slug} "$BASE"
      cd .claude/worktrees/{slug}
    fi
    ```
@@ -78,9 +79,10 @@ Execute a user-described task autonomously and open a GitHub PR. Resumable via `
    ```sh
    make lint
    make test
-   make build-web      # if UI changed
+   make build-web
    ```
-   Every command MUST exit 0.
+   Every command MUST exit 0. Each proves what the branch changed and skips what it did not reach;
+   CI runs every suite whole on the PR.
 6. **Code review gate**: run `/code-review` on the diff. Resolve every Critical and High finding.
 7. **Commit** in logical chunks (one commit per phase if multi-step).
 8. **Push**:
@@ -89,7 +91,7 @@ Execute a user-described task autonomously and open a GitHub PR. Resumable via `
    ```
 9. **Open the PR** with `gh pr create` using a HEREDOC body:
    ```sh
-   gh pr create --title "{type}({context}): {summary}" --body "$(cat <<'EOF'
+   gh pr create --base "$BASE" --title "{type}({context}): {summary}" --body "$(cat <<'EOF'
    ## What
    <!-- One sentence: what does this PR do? -->
 

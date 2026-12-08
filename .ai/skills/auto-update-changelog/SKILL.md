@@ -45,7 +45,7 @@ Always pass the explicit version (e.g. `v0.2.0`, `v1.4.3-rc1`). The version beco
 ```markdown
 # Changelog
 
-All notable changes to jperdior-template. The entry for each tagged version is consumed by `.github/workflows/release.yml` to populate the GitHub release body — see Workflow Orchestration → Release path in `AGENTS.md`.
+All notable changes to jperdior-template. The entry for each tagged version is consumed by `.github/workflows/release.yml` to populate the GitHub release body — see `docs/ai-workflow.md` → Cutting a release.
 
 Run `/auto-update-changelog v<version>` to draft the next entry before tagging.
 ```

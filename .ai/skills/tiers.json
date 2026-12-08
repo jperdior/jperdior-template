@@ -5,11 +5,8 @@
     "core": {
       "description": "Daily-driver skills installed by default.",
       "skills": [
-        "spec-writing",
-        "pre-implement-spec",
-        "implement-spec",
-        "archive-spec",
-        "code-review",
+        "root-cause",
+        "fix",
         "integration-tests",
         "check-and-commit",
         "fix-specs",
@@ -24,28 +21,23 @@
         "scaffold-nextjs-page",
         "scaffold-shadcn-form",
         "regenerate-api-client",
-        "new-feature",
         "init",
         "customize-project",
-        "run-gates",
-        "sync-context-docs",
         "parallel-research",
         "lint-php",
         "lint-js",
         "ui-design",
-        "translate-strings"
+        "translate-strings",
+        "issue-loop"
       ]
     },
     "automation": {
-      "description": "PR/issue automation skills. Opt-in; agent-driven workflows.",
+      "description": "Unattended PR/issue automation. Opt-in; these skills act without a human driving each step.",
       "skills": [
         "auto-create-pr",
         "auto-continue-pr",
         "auto-review-pr",
         "merge-buddy",
-        "root-cause",
-        "fix",
-        "open-pr",
         "verify-in-repo",
         "sync-merged-pr-issues",
         "auto-update-changelog"

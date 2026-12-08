@@ -81,5 +81,7 @@ nav:
       - Domain Events: domain-events.md
       - Ops: ops.md
       - AI Workflow: ai-workflow.md
+      - Task Router: task-router.md
+      - Verification: verification.md
   - Decisions (ADR):
       - Handler / UseCase Split: adr/0001-keep-handler-usecase-split.md

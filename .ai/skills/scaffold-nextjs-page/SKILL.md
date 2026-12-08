@@ -26,7 +26,7 @@ apps/<web|admin>/src/app/<segment>/
     └── form.tsx       ← "use client" — interactive form
 ```
 
-5. **Run `pnpm -C apps/<app> typecheck`** to confirm.
+5. **Run `make lint-web`** to confirm (it typechecks inside Docker; never `pnpm` on the host).
 
 ## Templates
 
@@ -37,7 +37,7 @@ import { apiClient } from '@jperdior/api-client-ts/server';
 import { PageHeader, PageBody, DataTable, EmptyState } from '@jperdior/ui-react';
 
 export default async function NotesPage() {
-  const notes = await apiClient.listNotes();
+  const notes = await apiClient().listNotes();
 
   if (notes.length === 0) {
     return (
@@ -99,7 +99,7 @@ import { apiClient } from '@jperdior/api-client-ts/server';
 export async function createNote(formData: FormData) {
   const title = String(formData.get('title'));
   const body  = String(formData.get('body'));
-  await apiClient.createNote({ title, body });
+  await apiClient().createNote({ title, body });
   revalidatePath('/notes');
 }
 ```

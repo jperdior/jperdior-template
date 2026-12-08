@@ -24,7 +24,7 @@ apps/api/src/<Context>/Presentation/Http/
 
 5. **Add the Nelmio OpenAPI annotation** on the controller.
 6. **Run `make migrate-diff`** only if the route requires new schema.
-7. **Add a functional test** — one class per scenario, named `It<Scenario>Test`, under `apps/api/tests/Functional/<Context>/Presentation/Http/<Verb><Aggregate>/`, extending an abstract `Base<Verb><Aggregate>Test`. AAA (enforced by `FunctionalTestCase`): `arrange()` builds fixtures + auth, `act()` calls the endpoint through a page object in `tests/Support/Pages/`, `assert()` checks status + response shape. Only `It*Test` classes are collected.
+7. **Add a functional test** — one class per scenario, named `It<Scenario>Test`, under `apps/api/tests/Functional/<Context>/Presentation/Http/<Verb><Aggregate>/`, extending an abstract `Base<Verb><Aggregate>Test`. AAA (enforced by `FunctionalTestCase`): `arrange()` builds fixtures + auth, `act()` calls the endpoint through a page object in `tests/Support/Pages/`, `assert()` checks status + response shape. Only `It*Test` classes are collected. Write only the scenarios `.ai/qa/AGENTS.md` → *What earns a test* names — one validation test per endpoint, never one per field — and set the new count in `ops/ci/test-budget.env`.
 
 ## Controller Template (Command)
 
@@ -36,7 +36,7 @@ namespace App\<Context>\Presentation\Http;
 
 use App\<Context>\Application\<Verb>\<Verb>Command;
 use App\<Context>\Presentation\Http\Dto\<Verb><Aggregate>Request;
-use App\Shared\Domain\Bus\Command\CommandBus;
+use Jperdior\SharedKernel\Domain\Bus\Command\CommandBus;
 use Nelmio\ApiDocBundle\Annotation\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;

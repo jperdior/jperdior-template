@@ -43,9 +43,27 @@ ADMIN_INSTALL := sh /repo/ops/ci/scripts/js-workspace-install.sh admin
 PHP_RUN       := ${DOCKER_COMPOSE_TEST} run --rm --no-deps -T ${API_CONTAINER}
 PHP_INSTALL   := composer install --no-interaction --no-progress && php bin/console cache:warmup
 
+# The gates prove what the branch changed and leave the whole suites to CI, which runs every one of them
+# on its own path filters. ops/scripts/gate-scope.sh measures the diff from `git merge-base $(BASE) HEAD`
+# to the working tree and names, per tool, the slice it reaches; each gate target skips, runs that slice,
+# or runs whole. `SCOPE=all` makes every gate run whole. docs/verification.md has the rules.
+BASE       ?= origin/main
+SCOPE      ?= changed
+GATE_SCOPE := sh ops/scripts/gate-scope.sh
+
+# One command inside a JS workspace of the ephemeral web/admin container: `${JS_IN} <web|admin> <dir> cmd...`.
+# The command arrives as argv and no shell re-parses it, so a path like `app/[locale]/(app)/page.tsx`
+# reaches the tool intact. `=`, not `:=`: the `$$` must survive to the recipe.
+JS_IN = sh -c 'sh /repo/ops/ci/scripts/js-workspace-install.sh "$$1" && cd "/repo/$$2" && shift 2 && exec "$$@"' sh
+
+# ShellCheck runs in its own image: one read-only bind mount, no volumes, no network. Both locale
+# variables are set because the scripts carry em-dashes and shellcheck aborts on a non-ASCII source line
+# without a UTF-8 locale; `--format=gcc` (on the target) never prints the source line at all.
+SHELLCHECK := docker run --rm -e LC_ALL=C.UTF-8 -e LANG=C.UTF-8 -v "$(PWD):/repo:ro" -w /repo koalaman/shellcheck-alpine:stable shellcheck
+
 .EXPORT_ALL_VARIABLES:
 
-.PHONY: help test lint
+.PHONY: help test lint lint-rules shellcheck reclaim-gate-stacks clean-worktree prune-orphan-stacks _assert-linked-worktree
 help: ## Show this help
 ifeq ($(UNAME), Linux)
 	@grep -P '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
@@ -96,7 +114,7 @@ restart: stop start ## Restart the stack
 # ----- Headless CI-gate stack (parallel-safe, no host ports, per-worktree) -----
 
 up-test: _ensure-volume-mountpoints ## Start the headless PHP test stack (postgres + api); installs deps; no host ports
-	@${DOCKER_COMPOSE_TEST} up -d postgres api
+	@${DOCKER_COMPOSE_TEST} up -d --build postgres api
 	@sh ops/scripts/wait-for-test-stack.sh
 
 stop-test: ## Stop and remove this worktree's headless test stack
@@ -155,13 +173,40 @@ db-reset: up-test ## Drop and recreate the database (DANGEROUS)
 
 # ----- Tests -----
 
-test: up-test test-shared-kernel test-api test-web ## Run the full test matrix
+test: test-shared-kernel test-api test-web ## Test what the branch changed (SCOPE=all: every suite)
 
-test-shared-kernel: _ensure-volume-mountpoints ## PHPUnit for packages/shared-kernel-php — standalone, no postgres
-	@${PHP_RUN} sh -c 'cd /app/packages/shared-kernel-php && composer install --no-interaction --no-progress && php vendor/bin/phpunit'
+test-shared-kernel: _ensure-volume-mountpoints ## PHPUnit for packages/shared-kernel-php when the branch touches it — standalone, no postgres
+	@scope=$$(${GATE_SCOPE} shared-kernel) || exit 1; \
+	if [ -z "$$scope" ]; then echo "test-shared-kernel: skipped — package unchanged vs $(BASE)"; exit 0; fi; \
+	${PHP_RUN} sh -c 'cd /app/packages/shared-kernel-php && composer install --no-interaction --no-progress && php vendor/bin/phpunit'
 
-test-api: up-test ## Run PHP unit + functional tests
+# ARG is an explicit selection and wins over the diff: `make test-api ARG="--filter SignUp"` runs exactly
+# that. Without it the gate runs the Unit and Functional tests of every bounded context the diff reaches,
+# and boots the stack only when there is one to run. Decided at parse time because ARG can carry quotes.
+# Unit runs as one PHPUnit process and Functional as one process per bounded context, so a run over many
+# contexts never outgrows PHP's memory_limit in one process.
+ifneq ($(strip $(ARG)),)
+test-api: up-test
 	@${DOCKER_COMPOSE_TEST} ${EXEC} ${API_CONTAINER} php vendor/bin/phpunit ${ARG}
+else
+test-api: _ensure-volume-mountpoints ## PHP unit + functional tests of the contexts the branch touches (ARG="..." runs exactly ARG)
+	@scope=$$(${GATE_SCOPE} phpunit) || exit 1; \
+	case "$$scope" in \
+	  '') echo "test-api: skipped — no bounded context changed vs $(BASE)"; exit 0 ;; \
+	  ALL) echo "test-api: every test"; set --; \
+	       scope=$$(cd apps/api/tests/Functional && ls -d */ | tr -d '/') ;; \
+	  *) contexts=$$(echo $$scope | tr ' ' '|'); echo "test-api: $$contexts"; \
+	     set -- --filter "/^App.Tests.Unit.($$contexts)[^A-Za-z0-9_]/" ;; \
+	esac; \
+	$(MAKE) --no-print-directory up-test \
+	  && ${DOCKER_COMPOSE_TEST} ${EXEC} ${API_CONTAINER} php vendor/bin/phpunit --testsuite Unit "$$@" \
+	  && for ctx in $$scope; do \
+	       [ -d "apps/api/tests/Functional/$$ctx" ] || continue; \
+	       echo "test-api: Functional $$ctx"; \
+	       ${DOCKER_COMPOSE_TEST} ${EXEC} ${API_CONTAINER} php vendor/bin/phpunit --testsuite Functional \
+	         --filter "/^App.Tests.Functional.$$ctx[^A-Za-z0-9_]/" || exit 1; \
+	     done
+endif
 
 test-unit: up-test ## Run PHP unit tests only
 	@${DOCKER_COMPOSE_TEST} ${EXEC} ${API_CONTAINER} php vendor/bin/phpunit --testsuite Unit ${ARG}
@@ -169,40 +214,121 @@ test-unit: up-test ## Run PHP unit tests only
 test-functional: up-test ## Run PHP functional tests only
 	@${DOCKER_COMPOSE_TEST} ${EXEC} ${API_CONTAINER} php vendor/bin/phpunit --testsuite Functional ${ARG}
 
-test-web: _ensure-volume-mountpoints ## Run JS unit tests (packages + web + admin) — standalone, no postgres/api
-	@${JS_RUN} ${WEB_CONTAINER}   sh -c '${WEB_INSTALL} && pnpm -C packages/auth-server-ts test && pnpm -C packages/api-client-ts test && pnpm -C apps/web test'
-	@${JS_RUN} ${ADMIN_CONTAINER} sh -c '${ADMIN_INSTALL} && pnpm -C apps/admin test'
+# `vitest related` runs the tests whose import graph reaches a changed file; gate-scope adds the mirror
+# tests that read an API file by path, which no import graph reaches.
+test-web: _ensure-volume-mountpoints ## JS unit tests related to what the branch changed (packages + web + admin) — standalone, no postgres/api
+	@set -f; \
+	for ws in packages/auth-server-ts packages/api-client-ts apps/web apps/admin; do \
+	  scope=$$(${GATE_SCOPE} vitest:$$ws) || exit 1; \
+	  case $$ws in apps/admin) svc=${ADMIN_CONTAINER} kind=admin ;; *) svc=${WEB_CONTAINER} kind=web ;; esac; \
+	  case "$$scope" in \
+	    '') echo "test-web: $$ws skipped — nothing it imports changed vs $(BASE)" ;; \
+	    ALL) echo "test-web: $$ws — every test"; \
+	         ${JS_RUN} $$svc ${JS_IN} $$kind $$ws pnpm exec vitest run || exit 1 ;; \
+	    *) echo "test-web: $$ws — tests related to $$(echo "$$scope" | wc -l | tr -d ' ') changed files"; \
+	       ${JS_RUN} $$svc ${JS_IN} $$kind $$ws pnpm exec vitest related --run --passWithNoTests $$scope || exit 1 ;; \
+	  esac; \
+	done
 
 # ----- Lint / static analysis -----
 
-lint: _ensure-volume-mountpoints ## Lint everything — standalone, no postgres/api stack
-	@$(MAKE) lint-shared-kernel lint-api lint-web
+lint: _ensure-volume-mountpoints ## Lint what the branch changed (SCOPE=all: everything) — standalone, no postgres/api stack
+	@$(MAKE) lint-shared-kernel lint-api lint-web shellcheck lint-rules
 
-lint-shared-kernel: _ensure-volume-mountpoints ## PHPStan for packages/shared-kernel-php — standalone, no postgres
-	@${PHP_RUN} sh -c '${PHP_INSTALL} && \
+# The one gate that does NOT run in a container: the api container mounts no `.git` to enumerate with
+# `git ls-files`, no `.ai/` to read and no `ops/ci` to run. It invokes none of php/pnpm/tsc/eslint, which
+# is what the "everything runs in a container" rule is about.
+lint-rules: ## Rule + lesson ids are declared once, filed with their context, and every citation resolves; imported AGENTS.md files stay under their cap; test-file counts match their pins — host, no containers
+	@bash ops/ci/check-business-rules-index.sh
+	@bash ops/ci/check-agents-size.sh
+	@bash ops/ci/check-test-budget.sh
+
+# `--format=gcc` is load-bearing: the default format prints the offending source LINE with each finding,
+# and a line carrying an em-dash aborts the whole run with `commitBuffer: invalid argument` and reports
+# nothing. `gcc` never emits the source line.
+shellcheck: ## ShellCheck the scripts in ops/, scripts/ and tests/ the branch changed — standalone, no postgres/api
+	@set -f; files=$$(${GATE_SCOPE} shell) || exit 1; \
+	case "$$files" in \
+	  '') echo "shellcheck: skipped — no script changed vs $(BASE)"; exit 0 ;; \
+	  ALL) files=$$(find ops scripts tests -name '*.sh' -type f 2>/dev/null | sort; find tests -type f -perm -u+x ! -name '*.sh' -path '*/stubs/*' 2>/dev/null | sort) ;; \
+	esac; \
+	echo "shellcheck:" $$files; \
+	${SHELLCHECK} --format=gcc $$files
+
+lint-shared-kernel: _ensure-volume-mountpoints ## PHPStan for packages/shared-kernel-php when the branch touches it — standalone, no postgres
+	@scope=$$(${GATE_SCOPE} shared-kernel) || exit 1; \
+	if [ -z "$$scope" ]; then echo "lint-shared-kernel: skipped — package unchanged vs $(BASE)"; exit 0; fi; \
+	${PHP_RUN} sh -c '${PHP_INSTALL} && \
 		php vendor/bin/phpstan analyse -c /app/packages/shared-kernel-php/phpstan.dist.neon --no-progress --memory-limit=512M'
 
-lint-api: _ensure-volume-mountpoints ## PHPStan + php-cs-fixer dry-run + deptrac (apps/api) — standalone, no postgres
-	@${PHP_RUN} sh -c '${PHP_INSTALL} && \
-		php vendor/bin/phpstan analyse -c phpstan.dist.neon --memory-limit=512M ${ARG} && \
-		php vendor/bin/php-cs-fixer fix --dry-run --diff && \
-		php vendor/bin/deptrac analyse --no-progress'
+# PHPStan and php-cs-fixer take the changed files as paths (none means their configured tree); deptrac
+# always reads the whole graph, and runs when src/ changed.
+lint-api: _ensure-volume-mountpoints ## PHPStan + php-cs-fixer on the PHP the branch changed, deptrac when src/ changed — standalone, no postgres
+	@set -f; \
+	files=$$(${GATE_SCOPE} php) && deptrac=$$(${GATE_SCOPE} deptrac) || exit 1; \
+	if [ -z "$$files$$deptrac" ]; then echo "lint-api: skipped — no PHP changed vs $(BASE)"; exit 0; fi; \
+	case "$$files" in \
+	  '') run_php=no; set -- ;; \
+	  ALL) run_php=yes; set --; echo "lint-api: phpstan + cs-fixer on every file" ;; \
+	  *) run_php=yes; set -- $$files; echo "lint-api: phpstan + cs-fixer on $$# changed files" ;; \
+	esac; \
+	[ -n "$$deptrac" ] && echo "lint-api: deptrac on the whole graph"; \
+	${PHP_RUN} sh -c '${PHP_INSTALL} && run_php=$$1 run_deptrac=$$2 && shift 2 && \
+		if [ "$$run_php" = yes ]; then \
+		  php vendor/bin/phpstan analyse -c phpstan.dist.neon --memory-limit=512M ${ARG} "$$@" && \
+		  php vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist.php --dry-run --diff --path-mode=intersection -- "$$@"; \
+		fi && \
+		if [ -n "$$run_deptrac" ]; then php vendor/bin/deptrac analyse --no-progress; fi' sh "$$run_php" "$$deptrac" "$$@"
 
-lint-fix: _ensure-volume-mountpoints ## Fix PHP code style — standalone, no postgres
-	@${PHP_RUN} sh -c '${PHP_INSTALL} && php vendor/bin/php-cs-fixer fix'
+lint-fix: _ensure-volume-mountpoints ## Fix PHP code style in the files the branch changed (SCOPE=all: every file) — standalone, no postgres
+	@set -f; files=$$(${GATE_SCOPE} php) || exit 1; \
+	case "$$files" in \
+	  '') echo "lint-fix: skipped — no PHP changed vs $(BASE)"; exit 0 ;; \
+	  ALL) set -- ;; \
+	  *) set -- $$files ;; \
+	esac; \
+	${PHP_RUN} sh -c '${PHP_INSTALL} && php vendor/bin/php-cs-fixer fix --config=.php-cs-fixer.dist.php --path-mode=intersection -- "$$@"' sh "$$@"
 
-lint-web: _ensure-volume-mountpoints ## Typecheck + ESLint on JS workspaces — standalone, no postgres/api
-	@${JS_RUN} ${WEB_CONTAINER}   sh -c '${WEB_INSTALL} && pnpm -r --filter "./apps/web" --filter "./packages/*" typecheck && pnpm -C apps/web lint'
-	@${JS_RUN} ${ADMIN_CONTAINER} sh -c '${ADMIN_INSTALL} && pnpm -C apps/admin typecheck && pnpm -C apps/admin lint'
+# tsc has no per-file mode, so a workspace is typechecked whole when the branch reaches it — its own files
+# or a package it imports. ESLint takes the changed files themselves.
+lint-web: _ensure-volume-mountpoints ## Typecheck the JS workspaces the branch reaches + ESLint its changed files — standalone, no postgres/api
+	@set -f; \
+	ws=$$(${GATE_SCOPE} typecheck) || exit 1; \
+	[ "$$ws" = ALL ] && ws=$$(printf '%s\n' packages/api-client-ts packages/auth-server-ts packages/ui-react apps/web apps/admin); \
+	web_ws=$$(echo "$$ws" | grep -v '^apps/admin$$'); admin_ws=$$(echo "$$ws" | grep '^apps/admin$$'); \
+	[ -n "$$ws" ] || echo "lint-web: typecheck skipped — no workspace changed vs $(BASE)"; \
+	if [ -n "$$web_ws" ]; then \
+	  echo "lint-web: typecheck" $$web_ws; \
+	  ${JS_RUN} ${WEB_CONTAINER} ${JS_IN} web . sh -c 'for w; do pnpm -C "$$w" typecheck || exit 1; done' sh $$web_ws || exit 1; \
+	fi; \
+	if [ -n "$$admin_ws" ]; then \
+	  echo "lint-web: typecheck apps/admin"; \
+	  ${JS_RUN} ${ADMIN_CONTAINER} ${JS_IN} admin apps/admin pnpm typecheck || exit 1; \
+	fi; \
+	for app in web admin; do \
+	  scope=$$(${GATE_SCOPE} eslint:$$app) || exit 1; \
+	  case $$app in admin) svc=${ADMIN_CONTAINER} ;; *) svc=${WEB_CONTAINER} ;; esac; \
+	  case "$$scope" in \
+	    '') echo "lint-web: eslint apps/$$app skipped — no file changed vs $(BASE)" ;; \
+	    ALL) echo "lint-web: eslint apps/$$app — every file"; \
+	         ${JS_RUN} $$svc ${JS_IN} $$app apps/$$app pnpm exec eslint . || exit 1 ;; \
+	    *) echo "lint-web: eslint apps/$$app — $$(echo "$$scope" | wc -l | tr -d ' ') changed files"; \
+	       ${JS_RUN} $$svc ${JS_IN} $$app apps/$$app pnpm exec eslint --no-warn-ignored $$scope || exit 1 ;; \
+	  esac; \
+	done
 
 # ----- Build -----
 
 build-api: up-test ## Build the API for production
 	@${DOCKER_COMPOSE_TEST} ${EXEC} ${API_CONTAINER} composer install --no-dev --optimize-autoloader
 
-build-web: _ensure-volume-mountpoints ## Build web + admin for production — standalone, no postgres/api
-	@${JS_RUN} ${WEB_CONTAINER}   sh -c '${WEB_INSTALL} && pnpm -C apps/web build'
-	@${JS_RUN} ${ADMIN_CONTAINER} sh -c '${ADMIN_INSTALL} && pnpm -C apps/admin build'
+build-web: _ensure-volume-mountpoints ## Production build of web / admin when the branch reaches it — standalone, no postgres/api
+	@for app in web admin; do \
+	  scope=$$(${GATE_SCOPE} build:$$app) || exit 1; \
+	  case $$app in admin) svc=${ADMIN_CONTAINER} ;; *) svc=${WEB_CONTAINER} ;; esac; \
+	  if [ -z "$$scope" ]; then echo "build-web: apps/$$app skipped — nothing it builds from changed vs $(BASE)"; continue; fi; \
+	  ${JS_RUN} $$svc ${JS_IN} $$app apps/$$app pnpm build || exit 1; \
+	done
 
 # ----- OpenAPI / TS client -----
 
@@ -230,6 +356,69 @@ clean: ## Remove containers, volumes, and generated artefacts (dev + test stacks
 	@${DOCKER_COMPOSE} down --remove-orphans --volumes
 	@${DOCKER_COMPOSE_TEST} down --remove-orphans --volumes
 	@rm -rf apps/*/node_modules apps/*/.next packages/*/node_modules .turbo .pnpm-store
+
+# `stop-test` and `stop-e2e` deliberately KEEP their volumes: `api_vendor` and `composer_cache` are
+# exactly what make a repeat gate run fast. That trade-off only holds while the worktree still exists:
+# both per-worktree project names derive from `$(notdir $(PWD))`, so once the directory is deleted its
+# volumes can never be addressed again and survive as orphaned disk.
+#
+# `reclaim-gate-stacks` drops both of THIS checkout's gate stacks with their volumes and never touches
+# the shared dev stack: every volume in the compose files is declared plain (no `external:`, no `name:`),
+# so Compose namespaces each one under the `-p` project name. `.claude/hooks/reclaim-gate-stacks.mjs`
+# runs it once a `gh pr create` has succeeded. `clean-worktree` is the same teardown behind a guard, for
+# the moment a worktree is deleted: run it from INSIDE the worktree, BEFORE removing it.
+_assert-linked-worktree:
+	@if [ "$$(cd "$$(git rev-parse --git-dir)" && pwd -P)" = "$$(cd "$$(git rev-parse --git-common-dir)" && pwd -P)" ]; then \
+		echo "clean-worktree refused: $(PWD) is a main checkout, not a linked worktree." >&2; \
+		echo "It would drop '$(TEST_PROJECT_NAME)' and '$(E2E_PROJECT_NAME)' -- this checkout's own caches." >&2; \
+		echo "Run it from inside the worktree you are deleting. To drop this checkout's gate stacks on purpose, 'make reclaim-gate-stacks'." >&2; \
+		exit 1; \
+	fi
+
+reclaim-gate-stacks: ## Drop this checkout's test + e2e stacks AND their volumes, never the dev stack (the PR hook runs it)
+	@${DOCKER_COMPOSE_TEST} down --remove-orphans --volumes
+	@$(DOCKER_COMPOSE_E2E_STACK) --profile e2e down --remove-orphans --volumes
+	@echo "Dropped '$(TEST_PROJECT_NAME)' and '$(E2E_PROJECT_NAME)' with their volumes. The dev stack is untouched."
+
+clean-worktree: _assert-linked-worktree ## Remove this worktree's test + e2e stacks AND their volumes (run before deleting the worktree)
+	@$(MAKE) --no-print-directory reclaim-gate-stacks
+
+# The mop for the stacks `clean-worktree` never got to run on. Compose labels every container, volume and
+# network with `com.docker.compose.project`, so a stack stays addressable by label after its directory is
+# gone. This reconciles those labels against the directory names `git worktree list` reports. Only the two
+# per-worktree prefixes are considered, so the dev stack and every other repository are out of scope by
+# construction. It lists by default and deletes only under CONFIRM=1.
+prune-orphan-stacks: ## List per-worktree Docker stacks whose worktree is gone (CONFIRM=1 to drop them)
+	@live=" $$(git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r p; do basename "$$p" | tr '+' '-'; done | tr '\n' ' ')"; \
+	orphans=""; \
+	for proj in $$( { docker volume ls --format '{{.Label "com.docker.compose.project"}}'; \
+	                  docker network ls --format '{{.Label "com.docker.compose.project"}}'; \
+	                  docker ps -a --format '{{.Label "com.docker.compose.project"}}'; } \
+	                | grep -E '^$(PROJECT_NAME)-(test|e2e)-' | sort -u ); do \
+		dir=$${proj#$(PROJECT_NAME)-test-}; dir=$${dir#$(PROJECT_NAME)-e2e-}; \
+		case "$$live" in *" $$dir "*) continue ;; esac; \
+		orphans="$$orphans $$proj"; \
+	done; \
+	if [ -z "$$orphans" ]; then echo "No orphaned per-worktree stacks."; exit 0; fi; \
+	for proj in $$orphans; do \
+		vols=$$(docker volume ls -q --filter label=com.docker.compose.project=$$proj | wc -l | tr -d ' '); \
+		cons=$$(docker ps -aq --filter label=com.docker.compose.project=$$proj | wc -l | tr -d ' '); \
+		echo "orphan: $$proj ($$vols volume(s), $$cons container(s))"; \
+	done; \
+	if [ "$${CONFIRM:-0}" != "1" ]; then \
+		echo; echo "Nothing dropped. Re-run with CONFIRM=1 to remove the stacks listed above."; \
+		exit 0; \
+	fi; \
+	for proj in $$orphans; do \
+		echo "dropping $$proj"; \
+		ids=$$(docker ps -aq --filter label=com.docker.compose.project=$$proj); \
+		if [ -n "$$ids" ]; then docker rm -f $$ids >/dev/null; fi; \
+		vols=$$(docker volume ls -q --filter label=com.docker.compose.project=$$proj); \
+		if [ -n "$$vols" ]; then docker volume rm $$vols >/dev/null; fi; \
+		nets=$$(docker network ls -q --filter label=com.docker.compose.project=$$proj); \
+		if [ -n "$$nets" ]; then docker network rm $$nets >/dev/null; fi; \
+	done; \
+	echo "Dropped:$$orphans"
 
 # ----- Isolated web-e2e stack (Playwright; standalone, no `make start` needed) -----
 

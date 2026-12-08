@@ -5,7 +5,7 @@ description: Run all frontend quality checks locally — TypeScript typecheck an
 
 # Frontend Quality Checks
 
-Run the full JS/TS lint suite that mirrors the `js-lint` CI job.
+Run the JS/TS lint suite of the `js-lint` CI job over what the branch changed; CI runs it whole.
 
 ## CRITICAL: Always run inside Docker containers
 
@@ -14,18 +14,20 @@ All JS tooling runs inside ephemeral `web` / `admin` containers via `make` targe
 
 ## Worktree setup
 
-`make lint-web` runs **standalone** — no postgres, no api, no shared stack. It's two
-`docker compose run --rm --no-deps` invocations (one per app) that mount the worktree's
-code and reuse the per-worktree cached `node_modules` volumes, so `pnpm install` is a fast
-no-op once populated. No manual stack management is needed — the command works from
+`make lint-web` runs **standalone** — no postgres, no api, no shared stack. Each step is a
+`docker compose run --rm --no-deps` invocation that mounts the worktree's code and reuses the
+per-worktree cached `node_modules` volumes, so `pnpm install` is a fast no-op once populated. No manual stack management is needed — the command works from
 anywhere inside the worktree without `make start` or `make up-test`.
 
 ## Scope
 
-| Target | Tool |
-|--------|------|
-| `apps/web`, `apps/admin`, `packages/*` | TypeScript (`tsc --noEmit`) |
-| `apps/web`, `apps/admin` | ESLint |
+| Target | Tool | Runs on |
+|--------|------|---------|
+| `apps/web`, `apps/admin`, `packages/*` | TypeScript (`tsc --noEmit`) | each workspace whose files changed, or that imports a changed package |
+| `apps/web`, `apps/admin` | ESLint | the changed files of each app |
+
+A change to `pnpm-lock.yaml`, or to a workspace's `package.json`, `tsconfig*.json` or
+`eslint.config.*`, runs that tool whole. `SCOPE=all make lint-web` runs everything, as CI does.
 
 ## Quick one-liner (from repo root or worktree root)
 
@@ -33,15 +35,15 @@ anywhere inside the worktree without `make start` or `make up-test`.
 make lint-web
 ```
 
-This runs typecheck + ESLint for all apps inside the correct containers.
+This runs typecheck + ESLint on what the branch changed, inside the correct containers, and prints
+each step's scope before it runs.
 
 ## Step-by-step (if you need to isolate a failure)
 
 There is no persistent, named `web`/`admin` container to `docker exec` into for a
-standalone gate — each `make lint-web` run is a fresh ephemeral container per app.
-`make lint-web` already runs typecheck then lint for each app in sequence; isolate a
-failure by reading which of the two `${JS_RUN}` lines in the Makefile's `lint-web` target
-failed, not by exec-ing into a container that no longer persists.
+standalone gate — each `make lint-web` step is a fresh ephemeral container.
+`make lint-web` prints `lint-web: typecheck …` or `lint-web: eslint …` before each step; isolate a
+failure by the last line it printed, not by exec-ing into a container that no longer persists.
 
 ## Error handling
 
