@@ -69,8 +69,10 @@ and leaves the door open to extract a service later.
 Non-trivial features follow a spec-first loop, each step a slash command that already knows the
 codebase's conventions:
 
-`/new-feature` → `/spec-writing` → `/pre-implement-spec` → `/implement-spec` (CI + review per
-phase) → `/open-pr`. Bug fixes take the shorter `/root-cause` → `/fix` path.
+`/new-feature` → `/spec-writing` → `/pre-implement-spec` → `/implement-spec` (a fresh implementer
+per phase, one review, the gates once) → `/open-pr`, or `/ship` for all of it — the
+[engineering-loop](https://github.com/jperdior/engineering-loop) plugin. Bug fixes take the shorter
+`/root-cause` → `/fix` path.
 
 [See the full AI workflow →](ai-workflow.md){ .md-button }
 

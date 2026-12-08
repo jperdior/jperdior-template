@@ -41,7 +41,7 @@ vendor/bin/php-cs-fixer fix --dry-run --diff
 vendor/bin/deptrac analyse --no-progress
 vendor/bin/phpunit
 
-# From repo root:
+# From repo root (each proves what the branch changed; SCOPE=all runs it whole, as CI does):
 make lint-api
 make test-api
 make migrate
@@ -230,7 +230,24 @@ doctrine:
 3. Add the repository alias under `services.yaml`.
 4. Add the context to `deptrac.yaml`: a layer (a `bool` collector matching `^App\<Context>\.*`
    with `must_not` excluding `^App\<Context-or-any>\Domain\Event\.*`, mirroring `User`) plus a
-   ruleset entry allowing `Shared, SharedKernel, Symfony, Doctrine, Vendor, DomainEvent`.
+   ruleset entry allowing `Shared, SharedKernel, Symfony, Doctrine, Vendor, DomainEvent,
+   PublicMessage`. A context with **no** layer is *uncovered*, not violating: deptrac declares no
+   `fail_on_uncovered`, so every boundary rule stays unenforced with the gate green. Prove the new
+   layer with `vendor/bin/deptrac debug:class 'App\<Context>\…'`, which names the layers a token
+   lands in.
 5. Run `make migrate-diff`, review SQL, commit.
-6. Write functional tests under `tests/Functional/<Context>/` — one `It<Scenario>Test` per case, extending a `Base<UseCase>Test`.
-7. Update root `AGENTS.md` Task Router if the context introduces new task patterns.
+6. Register the context's `BR-` prefix in the prefix table of `.ai/business-rules.md`, write its
+   rules there (or in the file the table names), and add every new id to the pinned inventory in
+   `ops/ci/check-business-rules-index.sh` — all in the same commit, or `make lint-rules` fails. The
+   prefix must not be a prefix of an existing one under longest-match resolution.
+7. Write functional tests under `tests/Functional/<Context>/` — one `It<Scenario>Test` per case,
+   extending a `Base<UseCase>Test`, only for what `.ai/qa/AGENTS.md` → *What earns a test* names;
+   move the suite's pin in `ops/ci/test-budget.env`.
+8. Add the context's rows to `docs/task-router.md` (and a Task Router skill row in the root
+   `AGENTS.md` only if it introduces a new recurring task).
+
+## Reference
+
+This file holds the rules every change to `apps/api` obeys. What each surface does, how it is wired
+and why is a doc of its own under `docs/`, routed from `docs/task-router.md` — read the one for the
+surface in front of you.

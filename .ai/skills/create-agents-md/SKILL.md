@@ -7,6 +7,8 @@ description: Create or rewrite an AGENTS.md for a package, app, or bounded conte
 
 Scaffold a new `AGENTS.md` for a package, app, or bounded context. The output follows the template structure used throughout this monorepo (Always / Ask First / Never / Validation Commands / detailed sections).
 
+Adding or editing a section of an `AGENTS.md` that already exists is not this skill — edit the file directly. Step 4 below generates a whole file from the template, which would overwrite a hand-tuned one.
+
 ## Workflow
 
 1. **Identify the target**. Is this an app (`apps/<name>`), a package (`packages/<name>`), a bounded context (`apps/api/src/<Context>`), or something else?
@@ -85,4 +87,4 @@ Scaffold a new `AGENTS.md` for a package, app, or bounded context. The output fo
 ## After Creating
 
 - Add a CLAUDE.md sibling: `@AGENTS.md` (one-liner).
-- Update the root `AGENTS.md` Task Router if the new AGENTS.md introduces a new task category.
+- Add a row to `docs/task-router.md` for the new AGENTS.md (and a root `AGENTS.md` Task Router row only for a new recurring skill).

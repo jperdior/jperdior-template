@@ -13,11 +13,13 @@ Review a PR end-to-end: check it out in a worktree, run the verification gate, r
 2. **Claim it** (review side): post a "auto-review-pr started" comment. Don't add `in-progress` (the author may still hold it); use a distinct review-in-progress comment marker.
 3. **Worktree checkout**:
    ```sh
-   git fetch origin {headRefName}
+   git fetch origin {headRefName} {baseRefName}
    git worktree add .claude/worktrees/review-{N} origin/{headRefName}
    cd .claude/worktrees/review-{N}
    ```
-4. **Verification gate**: invoke `/run-gates`. It scopes gates to the diff and dispatches
+   Fetch **both** refs. Step 5 diffs against `origin/{baseRefName}`; fetching only the head leaves
+   the diff resolving against a stale ref.
+4. **Verification gate**: invoke `/run-gates origin/{baseRefName}`. It scopes gates to the diff and dispatches
    each as a parallel subagent (lint/build gates standalone, `test-api` on the shared stack).
 5. **Run `/code-review`** on the diff (`git diff origin/{baseRefName}...HEAD`).
 6. **Compose review body** using the Code Review output format.

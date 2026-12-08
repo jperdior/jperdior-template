@@ -9,6 +9,8 @@ description: Implement the minimal fix for a known root cause. Adds a regression
 
 Invoke before starting this workflow:
 - `superpowers:using-git-worktrees` — the fix MUST run in a fresh, dedicated **worktree** branched from an up-to-date `main`, never in the main checkout and never on whatever branch happens to be checked out. This is unconditional — there is no diff size below which a plain in-place branch is acceptable.
+
+> **One case this skill does not cover.** A defect in a branch that has **not merged** is not fixed here. That code is not on `main`, so a `main`-based worktree cannot see it. Fix it on that branch and let it reach `main` with its PR.
 - `superpowers:test-driven-development` — the regression test MUST be written first and confirmed RED before any fix is applied; no exceptions ("too simple to test" is not an exception).
 - `superpowers:verification-before-completion` — confirm the full gate passes and the regression test is GREEN before claiming the fix is done.
 
@@ -84,8 +86,9 @@ Do not proceed to the reproduction or the regression test until local `main` is 
 4. **Confirm the regression test now passes**.
 5. **Run the verification gate**:
    ```sh
-   make lint && make test && (make build-web if UI changed)
+   make lint && make test && make build-web
    ```
+   Each proves what the fix touched and skips what it did not reach; CI runs every suite whole on the PR.
 6. **Run `/code-review`** on the diff.
 7. **Commit**:
    - Title: `fix({context}): {one-line summary}`
@@ -96,7 +99,7 @@ Do not proceed to the reproduction or the regression test until local `main` is 
 
 - **Regression test before fix.** Always. If the test still passes after the test is added, you haven't reproduced the bug correctly.
 - **Minimal fix.** Resist the urge to refactor surrounding code.
-- **Update `.ai/lessons.md`** if the bug pattern is likely to recur. Add a new L-### entry with the **why** and **how to apply**.
+- **Update `.ai/lessons.md`** if the bug pattern is likely to recur. A lesson is three lines: a `## L-0NN — <title>` heading, a `**Symptom:**` line and a `**Fix:**` line. Add the new id to the inventory in `ops/ci/check-business-rules-index.sh` in the same commit.
 - **Don't bypass guards.** A bug fix that disables a check, removes a validation, or weakens auth is a sign you haven't found the real cause.
 
 ## Output

@@ -2,6 +2,16 @@
 
 Domain rules enforced in the code. Add new rules here as they are introduced. Each rule names the context, the enforcement point, and the typed exception raised on violation.
 
+## Where a rule lives
+
+A rule id is a permanent address and its prefix names the context that owns it. The table says which
+file holds each prefix's rules; `this file` means this one. A new id goes into the inventory in
+`ops/ci/check-business-rules-index.sh` in the same commit (`make lint-rules`).
+
+| Prefix | Rules | File |
+|---|---|---|
+| `BR-U` | 2 | this file |
+
 ## User context
 
 ### BR-U04 — Password recovery tokens are single-use and time-limited

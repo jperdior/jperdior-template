@@ -35,16 +35,22 @@ The `User` context is also the **reference implementation**: every layer, naming
 
 The template ships a set of slash commands for Claude Code (and Codex) that already know the conventions of this codebase. After setup, type `/` in Claude Code to see the full list.
 
-**Workflow:**
-- `/init` — bootstrap a fresh clone: check prerequisites, copy `.env.local`, personalize the project
-- `/customize-project` — rename all template placeholders and add your project description to `AGENTS.md` — run once after cloning
-- `/new-feature` — create an isolated git worktree + branch from main, once per delivery unit
-- `/spec-writing` — brainstorm and write a feature spec, auto-proceeds to audit
+**Workflow** — the delivery loop is the [engineering-loop](https://github.com/jperdior/engineering-loop)
+Claude Code plugin, installed per user (`/plugin marketplace add jperdior/engineering-loop`, then
+`/plugin install engineering-loop@engineering-loop`; `/init` covers it):
+- `/ship <what you want>` — worktree, interview, spec, audit, your OK, then the unattended loop to one PR
+- `/new-feature` — create an isolated git worktree + branch from main
+- `/spec-writing` — write a feature spec, auto-proceeds to audit
 - `/pre-implement-spec` — audit a spec for gaps, BC risks, and missing tests before coding
-- `/implement-spec` — implement one delivery unit of an approved spec, phase by phase, with CI gate between phases
-- `/code-review` — review a diff or branch against DDD/CQRS/security rules; runs the CI gate
-- `/archive-spec` — tick this branch's unit in the spec's Delivery ledger; archive the spec once none are left
-- `/open-pr` — open this delivery unit's PR from the feature branch
+- `/implement-spec` — implement an approved spec, phase by phase, a fresh implementer per phase
+- `/code-review` — review a diff or branch against this repository's conventions; runs the gate
+- `/archive-spec` — tick the spec's Delivery ledger and archive it
+- `/open-pr` — open the feature's PR, spec and code together
+
+**This repository's own:**
+- `/init` — bootstrap a fresh clone: check prerequisites, copy `.env.local`, install the plugin, personalize the project
+- `/customize-project` — rename all template placeholders and name your project in `AGENTS.md` — run once after cloning
+- `/issue-loop <label>` — work through a label's open issues, one worktree agent and one PR each
 
 **Backend development:**
 - `/scaffold-bounded-context` — generate the full 4-layer DDD skeleton for a new context
@@ -62,7 +68,6 @@ The template ships a set of slash commands for Claude Code (and Codex) that alre
 
 **Support:**
 - `/parallel-research` — spawn multiple agents in parallel to map unfamiliar code before touching it
-- `/sync-context-docs` — update AGENTS.md and cross-cutting docs after implementation
 
 → See [docs/ai-workflow.md](docs/ai-workflow.md) for the full spec-first development workflow.
 
@@ -70,23 +75,22 @@ The template ships a set of slash commands for Claude Code (and Codex) that alre
 
 The recommended flow for any non-trivial feature:
 
-1. `/new-feature feat-<slug>` — create a worktree + branch from main, for this delivery unit
+1. `/new-feature feat-<slug>` — create a worktree + branch from main
 2. `/spec-writing` — design the feature, produce a spec doc in `.ai/specs/` (auto-proceeds to audit)
 3. `/pre-implement-spec` — audit the spec for gaps, BC risks, and missing tests
-4. `/implement-spec` — implement this unit from the approved spec, phase by phase (CI + code-review after each)
-5. `/sync-context-docs` — update AGENTS.md and cross-cutting docs (runs per-phase inside implement-spec)
-6. `/open-pr` — this unit's PR to main (the first one carries the spec)
-7. **Clean up** after merge — remove worktree, prune branch
-8. **Next unit** — repeat from 1 while the spec's `## Delivery` ledger has unticked units
+4. `/implement-spec` — implement the approved spec phase by phase, one fresh implementer per phase,
+   then one code review and the full gates once
+5. `/open-pr` — the PR to main, spec and code together
+6. **Clean up** after merge — `make clean-worktree` inside the worktree, then
+   `git worktree remove --force <path> && git worktree prune`
 
-Steps 2-3 run only for the first unit. A spec is split across several delivery units by default —
-1-3 phases each, every unit leaving `main` deployable — because the delivery unit is the granularity
-at which the code review, the gate matrix and the implementation run each stay small enough to be
-done well. See [.ai/skills/spec-writing/references/delivery-units.md](.ai/skills/spec-writing/references/delivery-units.md).
+Or `/ship <what you want>` for all of it, stopping for your OK on the spec. A feature is one delivery
+unit — one branch, one PR, its phases as commits; what keeps each session small is the phase it is
+given, not the size of the PR.
 
 For bug fixes: `/root-cause` → `/fix` → `/auto-create-pr`.
 
-→ See [AGENTS.md](AGENTS.md) for the full task router and AI conventions.
+→ See [AGENTS.md](AGENTS.md) for the rules and the skill index, and [docs/task-router.md](docs/task-router.md) for which guide to read per task.
 
 ---
 

@@ -55,7 +55,8 @@ apps/api/src/<ConsumerContext>/Application/<Action>/
    `apps/api/tests/Functional/<ConsumerContext>/Application/<Action>/` that publishes the
    source event through the real `EventBus` and asserts B's side effect (repository state, or
    a command observed via `SpyEventBus` / a spy command bus). Name it `It<Scenario>Test`,
-   AAA-structured, extending the context's `Base<Action>Test`.
+   AAA-structured, extending the context's `Base<Action>Test`. Set the new count in
+   `ops/ci/test-budget.env`.
 
 6. **Run `make test-api`** — the container boots, the subscriber is auto-discovered, and the
    event propagates synchronously.

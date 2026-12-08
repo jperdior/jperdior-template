@@ -5,7 +5,7 @@ description: Run all PHP quality checks locally — PHPStan, php-cs-fixer, and d
 
 # PHP Quality Checks
 
-Run the full PHP lint suite that mirrors the `php-lint` CI job.
+Run the PHP lint suite of the `php-lint` CI job over what the branch changed; CI runs it whole.
 
 ## CRITICAL: Always run inside Docker containers
 
@@ -33,7 +33,10 @@ the command works from anywhere inside the worktree without `make start` or `mak
 make lint-api
 ```
 
-This runs PHPStan + php-cs-fixer dry-run + deptrac inside the API container in one shot.
+This runs PHPStan + php-cs-fixer dry-run on the PHP files the branch changed, and deptrac on the
+whole graph when `src/` changed, inside the API container in one shot. A change to `composer.lock`,
+`phpstan.dist.neon`, `.php-cs-fixer.dist.php` or `deptrac.yaml` runs its tool over every file, and
+`SCOPE=all make lint-api` runs all three whole, as CI does.
 
 ## Step-by-step (if you need to isolate a failure)
 
@@ -52,7 +55,7 @@ adding a one-off target or by temporarily editing the `lint-api` recipe; don't r
 
 `make lint-api` includes a `php-cs-fixer fix --dry-run --diff` step.
 
-To auto-fix (only when the user says "fix it"):
+To auto-fix the files the branch changed (only when the user says "fix it"):
 
 ```bash
 make lint-fix

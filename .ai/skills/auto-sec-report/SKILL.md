@@ -9,7 +9,7 @@ Independent, paranoid security audit of a single unit of work (one PR / one spec
 
 ## Workflow
 
-1. **Pick the unit of work**: a PR (`gh pr diff <N>`), a spec, or a branch diff (`git diff origin/main...HEAD`).
+1. **Pick the unit of work**: a PR (`gh pr diff <N>`), a spec, or a branch diff (`git diff "$BASE"...HEAD`, where `BASE="${1:-origin/main}"` — a spec's `## Delivery` ledger names a unit's `parent` when it is not `main`).
 2. **Map the surface**: enumerate every input boundary the diff adds or modifies (HTTP endpoints, console commands, Messenger consumers, JWT claims, deserialisation paths, file uploads, SQL queries, regexes).
 3. **Run the OWASP checklist** against each boundary (see below).
 4. **Hunt non-obvious vectors**: time-of-check / time-of-use, race conditions, type-juggling (PHP), JWT algorithm confusion, mass-assignment, IDOR, SSRF, prototype pollution (JS), open-redirect, refresh-token rotation gaps, log injection, denial-of-service via expensive queries.

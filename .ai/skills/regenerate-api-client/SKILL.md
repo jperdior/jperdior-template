@@ -25,7 +25,7 @@ Refresh `packages/api-client-ts/src/types.gen.ts` so the frontend types match th
    ```sh
    git diff packages/api-client-ts/src/types.gen.ts
    ```
-4. **Run `pnpm -C apps/web typecheck && pnpm -C apps/admin typecheck`** to catch any frontend code that now doesn't compile because the API contract changed.
+4. **Run `make lint-web`** to catch any frontend code that now doesn't compile because the API contract changed.
 5. **Fix downstream consumers** — usually small adjustments to field names or required/optional changes.
 
 ## When to Run

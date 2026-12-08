@@ -45,20 +45,22 @@ Verify you are inside the worktree before writing any file — `pwd` MUST contai
 | `apps/api/composer.json` | `"name": "jperdior/api"` + `"jperdior/shared-kernel-php"` dependency ref |
 | `apps/web/package.json` | `"name": "@jperdior/web"` + workspace refs `@jperdior/api-client-ts`, `@jperdior/ui-react` |
 | `apps/admin/package.json` | Same as web |
-| `AGENTS.md` | Prepend a `## Project Context` section |
+| `AGENTS.md` | The identity paragraph under `# Agents Guidelines` names the project |
 
-After applying all edits, **prepend** this block to `AGENTS.md` (after the `# Agents Guidelines` heading):
+After applying all edits, **rewrite the identity paragraph** of `AGENTS.md` — the one paragraph
+between `# Agents Guidelines` and `## Session start` — so it names the project before the stack. The
+root `AGENTS.md` holds rules only and loads into every session, so the paragraph stays a paragraph
+(`ops/ci/check-agents-size.sh` caps the file at 25 600 bytes):
 
 ```markdown
-## Project Context
-
-**Name:** <name>
-**Description:** <one-sentence description>
-
-<what-are-you-building paragraph>
-
----
+**<name>** (<repo-name>): <one-sentence description — what the user does and what the app gives
+back>. A spec-driven monorepo: a PHP 8.4 + Symfony 7.4 API (DDD + Hexagonal + CQRS, one bounded
+context per `apps/api/src/<Context>/`, `User` is the reference context), Next.js 15 frontends, the AI
+harness under `.ai/`. Layout and architecture: `docs/ARCHITECTURE.md`.
 ```
+
+Anything longer about the product — who it serves, the domain vocabulary — goes in a doc under
+`docs/` with a row in `docs/task-router.md`.
 
 Finally, from **inside the worktree**, **commit and push** the worktree's branch, then **open a PR**:
 ```sh
@@ -69,14 +71,14 @@ gh pr create --title "chore: customize project for <name>" \
   --body "Renames template placeholders and adds project context to AGENTS.md."
 ```
 
-After the PR merges, clean up the worktree (exit it, `git worktree prune`, delete the branch) — same as any `/new-feature` or `/fix` worktree.
+After the PR merges, clean up the worktree — `make clean-worktree` inside it, then `git worktree remove --force <path>`, `git worktree prune` and `git branch -D <branch>` — same as any `/new-feature` or `/fix` worktree.
 
 ## Output
 
 ```
 Done. Renamed jperdior-template → <name> across all package files.
 
-Added project context to AGENTS.md — every AI session will now know what you're building.
+Named the project in AGENTS.md — every AI session will now know what you're building.
 
 PR opened: <PR URL>
 

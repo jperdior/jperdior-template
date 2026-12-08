@@ -12,16 +12,23 @@ Run the test suites or create new tests from a spec, scenario, or feature descri
 ### Running existing tests
 
 ```sh
-make test-api              # PHPUnit unit + functional
-make test-web              # Vitest (apps/web + apps/admin)
-make test                  # everything (API + frontends)
+make test-api              # PHPUnit unit + functional of the bounded contexts the branch touches
+make test-web              # Vitest related to the files the branch touches (packages + web + admin)
+make test                  # both, plus the shared kernel when it changed
+SCOPE=all make test        # every suite whole, as CI runs them
 ```
+
+Each target proves the branch diff against `origin/main` (uncommitted and untracked files included)
+and prints the slice it ran; `docs/verification.md` → The local gate proves the diff; CI proves the tree has
+the selection rules.
 
 To filter PHPUnit:
 ```sh
 make test-api ARG="--filter ItCreatesANewUserTest"   # one scenario
 make test-api ARG="--filter SignUp"                   # a use-case group
 ```
+
+`ARG` is an explicit selection: it runs exactly that, whatever the diff.
 
 `make test-web` runs standalone (no postgres/api) — there's no persistent, named `web`/
 `admin` container to exec into for a single file. Run one-off files the same way the
@@ -45,7 +52,12 @@ Makefile's derivation (`jperdior-test-<worktree-dirname, with any + sanitized to
 2. **Decide the test layer**:
    - **PHPUnit Functional** for API contract assertions (status codes, response shape, auth, ownership).
    - **Vitest + React Testing Library** for frontend component behaviour, presentational logic, hooks, and Server Action client wrappers.
-   - Most user-visible changes need **both**: one PHPUnit scenario class per behaviour + one frontend test per non-trivial component or hook.
+   - Write only what `.ai/qa/AGENTS.md` → *What earns a test* names: a PHPUnit scenario per behaviour
+     or business-rule refusal (one validation test per endpoint), a Vitest file only for a component
+     that decides something, a hook or a pure module. Never a test that asserts copy or reads source
+     code as text.
+   - Every test file added or deleted moves its suite's pin in `ops/ci/test-budget.env`
+     (`make lint-rules` fails otherwise).
 
 3. **Generate the scaffold**:
    - PHPUnit: one class per scenario, named `It<Scenario>Test`, under
